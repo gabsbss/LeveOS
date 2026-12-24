@@ -25,7 +25,15 @@ chroot "$R" apt-get install -y --no-install-recommends \
   casper initramfs-tools systemd-sysv sudo dbus-user-session locales \
   xserver-xorg xserver-xorg-input-libinput xinit sddm lxqt-core lxqt-config lxqt-policykit openbox breeze-icon-theme \
   network-manager network-manager-gnome pipewire-audio pavucontrol-qt \
-  falkon qterminal pcmanfm-qt featherpad systemd-zram-generator gparted fonts-dejavu-core
+  falkon qterminal pcmanfm-qt featherpad systemd-zram-generator gparted fonts-dejavu-core \
+  wpasupplicant iw rfkill alsa-ucm-conf alsa-topology-conf rtkit upower lxqt-powermanagement \
+  pciutils usbutils xdg-utils gvfs-backends alsa-utils
+# deixa o NetworkManager cuidar tambem de rede cabeada e ancoragem USB
+: > "$R/etc/NetworkManager/conf.d/10-globally-managed-devices.conf"
+# sem systemd-resolved, o NetworkManager precisa escrever o /etc/resolv.conf (DNS)
+printf '[main]\ndns=default\nrc-manager=file\n' > "$R/etc/NetworkManager/conf.d/20-levebook-dns.conf"
+# confere o que --no-install-recommends ja deixou de fora uma vez
+for b in usr/sbin/wpa_supplicant usr/share/alsa/ucm2; do [ -e "$R/$b" ] || { echo "ERRO: faltou $b"; exit 1; }; done
 printf '[zram0]\nzram-size = ram * 3 / 4\ncompression-algorithm = zstd\n' > "$R/etc/systemd/zram-generator.conf"
 echo 'vm.swappiness=100' > "$R/etc/sysctl.d/99-levebook.conf"
 echo 'pt_BR.UTF-8 UTF-8' > "$R/etc/locale.gen"; chroot "$R" locale-gen
@@ -73,7 +81,7 @@ menuentry "LeveBook (modo grafico seguro)" {
 }
 L
 chroot "$R" apt-get clean
-rm -f "$R/usr/sbin/policy-rc.d"
+rm -f "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf"
 cleanup; trap - EXIT
 mksquashfs "$R" "$I/casper/filesystem.squashfs" -comp zstd -b 1M -noappend -no-progress
 truncate -s 16M "$W/efi.img"; mkfs.vfat "$W/efi.img" >/dev/null
